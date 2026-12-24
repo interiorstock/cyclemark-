@@ -83,6 +83,14 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
 .grid .period i,.grid .period .cross{font-size:0;height:auto}
 .grid .period i::after,.grid .period .cross::after{content:"\2665\FE0E";font-size:20px;line-height:1;color:#DB2777}
 .mini .p::after{content:" \2665\FE0E"}
+#welcome{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#FFD6EA,#FFF5F9)}
+#welcome form{background:#fff;border-radius:24px;padding:28px 20px;width:min(360px,100%);text-align:center}
+#welcome input,#profile input{width:100%;margin:8px 0}
+#welcome button,#profile button{width:100%;margin-top:6px}
+#season{text-align:center;font-weight:700;margin-top:6px}
+#cal,.month-card{background:var(--tint,#fff)}
+.month-card{padding:12px;border-radius:18px}
+@media print{#welcome{display:none!important}}
 </style>
 </head>
 <body>
@@ -93,7 +101,9 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
   <button data-tab="rep">History</button>
   <button data-tab="tools">Settings</button>
 </header>
+<p id="hello" style="margin:10px 4px 0;font-weight:800;color:#BE185D"></p>
 <section id="cal">
+  <div id="season"></div>
   <div class="row" style="justify-content:space-between">
     <button id="prev" aria-label="Previous month">‹</button>
     <b id="month"></b>
@@ -154,6 +164,12 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
 </section>
 
 <section id="tools" hidden>
+  <div id="profile">
+    <h3 style="margin:0">My profile</h3>
+    <label for="myName">Name</label><input id="myName" maxlength="40">
+    <button id="saveName" class="main">Save name</button>
+    <button id="signOut">Sign out</button>
+  </div>
   <p id="account" class="muted"></p>
   <div class="row">
     <button id="login">Sign in with Google to sync</button>
@@ -212,6 +228,40 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
   </div>
 </form></dialog>
 
+<div id="welcome" hidden><form id="enter">
+  <div style="font-size:54px;color:#DB2777">&#9829;&#65038;</div>
+  <h2 style="margin:4px 0">Welcome to CycleMark</h2>
+  <input id="newName" maxlength="40" placeholder="Your name" aria-label="Your name" required>
+  <button class="main">Continue</button>
+</form></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const get=k=>{try{return localStorage.getItem(k)||""}catch{return ""}};
+const put=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+function show(){
+  const n=get("cm_name"), out=!n||get("cm_out")==="1";
+  $("welcome").hidden=!out; $("newName").value=n; $("myName").value=n;
+  $("hello").textContent=n?"Hi, "+n+" \u2665\uFE0E":"";
+}
+$("enter").onsubmit=e=>{e.preventDefault();const n=$("newName").value.trim();if(!n)return;put("cm_name",n);put("cm_out","");show();};
+$("saveName").onclick=()=>{const n=$("myName").value.trim();if(!n)return alert("Please write your name.");put("cm_name",n);show();alert("Name saved.");};
+$("signOut").onclick=()=>{if(!$("logout").hidden)$("logout").click();put("cm_out","1");show();};
+
+// One colour per month, grouped by the six Indian seasons (January first).
+const S={winter:"Sheet (\u09B6\u09C0\u09A4)",spring:"Basanta (\u09AC\u09B8\u09A8\u09CD\u09A4)",summer:"Grishma (\u0997\u09CD\u09B0\u09C0\u09B7\u09CD\u09AE)",rain:"Barsha (\u09AC\u09B0\u09CD\u09B7\u09BE)",autumn:"Sharat (\u09B6\u09B0\u09CE)",dew:"Hemanta (\u09B9\u09C7\u09AE\u09A8\u09CD\u09A4)"};
+const M={January:["winter","#E8F1FF"],February:["winter","#F0EBFF"],March:["spring","#FFF7CC"],April:["spring","#E9F9DC"],May:["summer","#FFE8CC"],June:["summer","#FFF0C2"],July:["rain","#DCF5EC"],August:["rain","#DDF1FA"],September:["autumn","#E3F0FF"],October:["autumn","#FFF0E0"],November:["dew","#F7EBDD"],December:["dew","#F4E8F7"]};
+const info=t=>M[t.split(" ")[0]];
+function paint(){
+  const m=info($("month").textContent);
+  if(m){$("cal").style.setProperty("--tint",m[1]);$("season").textContent=S[m[0]];}
+  document.querySelectorAll(".month-card").forEach(c=>{const x=info(c.querySelector("h3").textContent);if(x)c.style.setProperty("--tint",x[1]);});
+}
+const watch=new MutationObserver(paint);
+[$("month"),$("selected")].forEach(el=>watch.observe(el,{childList:true,subtree:true}));
+show();paint();
+})();
+</script>
 <script src="app.js" type="module"></script>
 </body>
 </html>
