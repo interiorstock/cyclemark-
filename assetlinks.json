@@ -1,8 +1,1 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "io.github.interiorstock.cyclemark",
-        "sha256_cert_fingerprints": ["F5:D6:CF:8F:0D:28:0E:F8:B3:1B:57:84:52:98:6D:6B:BD:E5:4D:4B:35:3B:74:45:54:C2:67:76:F5:5F:AB:A4"]
-      }
-    }]
+
