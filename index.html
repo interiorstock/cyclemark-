@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2D2A32">
+<title>CycleMark — Period Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#FAF8F7;--card:#fff;--line:#EAE4E6;--text:#1F1B1D;--muted:#6E656A;--red:#E11D48;--rs:#FFE4E6;--am:#FEF3C7;--am-text:#B45309;--ok:#0F766E;--ok-bg:#CCFBF1;--sel:#4F46E5;--sel-bg:#EEF2FF;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#171418;--card:#211D23;--line:#3A343C;--text:#F3EEF1;--muted:#B0A5AC;--red:#FB7185;--rs:#4C1D2A;--am:#453410;--am-text:#FCD34D;--ok:#5EEAD4;--ok-bg:#134E4A;--sel:#A5B4FC;--sel-bg:#1E1B4B;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:760px;margin:auto;padding:14px 12px 96px}
+header,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+header h1{font-size:20px;margin:0 auto 0 0;letter-spacing:-0.02em}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button{cursor:pointer;font-weight:600;transition:0.15s ease}
+button:hover{opacity:0.9}
+button.on{border-color:var(--sel);color:var(--sel);background:var(--sel-bg)}
+button.main{background:var(--red);border-color:var(--red);color:#fff}
+section,.hero{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:12px}
+.hero b{display:block;font-size:24px;margin-bottom:2px}
+small,.muted{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;margin-top:8px}
+.grid button{aspect-ratio:1;padding:4px 2px;min-width:0;line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;position:relative;border-radius:12px}
+.grid .empty{visibility:hidden}
+.grid .period{background:var(--rs);border-color:var(--red)}
+.grid .pred{border:2px dashed var(--red)}
+.grid .fert{background:var(--am);border-color:#FCD34D}
+.grid .today{box-shadow:inset 0 0 0 2px var(--text)}
+.grid .draft{outline:3px solid var(--sel);outline-offset:-1px}
+.grid .cross{color:var(--red);font-size:15px;font-weight:900;height:15px;line-height:15px}
+.grid i{display:block;font:normal 10px system-ui;height:12px;color:var(--muted)}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.stat-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat-box small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:0.03em}
+.stat-box b{display:block;font-size:22px;margin-top:2px}
+.bar{position:fixed;bottom:12px;left:12px;right:12px;max-width:736px;margin:auto;justify-content:flex-end;background:var(--card);border:2px solid var(--sel);border-radius:16px;padding:10px 14px;box-shadow:0 10px 28px rgba(0,0,0,0.16);z-index:20}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;width:min(440px,94vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,0.4)}
+dialog label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px}
+dialog select,dialog input:not([type=range]),textarea{width:100%}
+.chip{padding:5px 10px;border-radius:999px;font-size:12px}
+.chip.on{background:var(--rs);border-color:var(--red);color:var(--red)}
+.badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--am);color:var(--am-text)}
+.badge.alert{background:var(--rs);color:var(--red)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:11px;text-transform:uppercase}
+svg{width:100%;height:auto;fill:var(--red)}
+svg text{fill:var(--text);font-size:11px}
+#cal{display:flex;flex-direction:column;min-height:calc(100dvh - 190px)}
+#days{flex:1;grid-auto-rows:minmax(48px,1fr)}
+#days button{aspect-ratio:auto}
+#month{font-size:20px}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.months label{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;gap:8px}
+.mini{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:11px;max-width:320px}
+.mini span{padding:4px 0;border-radius:6px}
+.mini .p{background:var(--rs);color:var(--red);font-weight:800;box-shadow:inset 0 0 0 1px var(--red)}
+.month-card{break-inside:avoid;margin:16px 0}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{header,.bar,.noprint,.hero,#cal,#tools,#picker{display:none!important}#rep{display:block!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>✕ CycleMark</h1>
+  <button data-tab="cal" class="on">Calendar</button>
+  <button data-tab="rep">History</button>
+  <button data-tab="tools">Settings</button>
+</header>
+<section id="cal">
+  <div class="row" style="justify-content:space-between">
+    <button id="prev" aria-label="Previous month">‹</button>
+    <b id="month"></b>
+    <button id="next" aria-label="Next month">›</button>
+    <button id="nowBtn">This month</button>
+  </div>
+  <div class="grid muted" style="font-size:12px;font-weight:700">
+    <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+  </div>
+  <div class="grid" id="days"></div>
+  <div class="row" style="margin:12px 0 6px">
+    <button id="modeMark" class="on">Mark period days</button>
+    <button id="modeDetail">Add day details</button>
+  </div>
+  <small>Pink (✕): saved period. Dashed: predicted start. Amber: estimated fertile window (caution, not safe days).</small>
+</section>
+
+<div class="hero">
+  <b id="headline">Welcome to CycleMark</b>
+  <span id="sub" class="muted">Tap dates on the calendar to log your period.</span>
+  <div class="row noprint" style="margin-top:10px">
+    <button id="startBtn" class="main">Period today</button>
+    <button id="logBtn">Log how I feel</button>
+  </div>
+</div>
+
+<section id="rep" hidden>
+  <div id="picker">
+    <h3 style="margin:0 0 8px">Choose months</h3>
+    <div class="row">
+      <button data-last="1">Last 1</button>
+      <button data-last="3">Last 3</button>
+      <button data-last="6">Last 6</button>
+      <button data-last="999">All</button>
+    </div>
+    <div class="months" id="monthList"></div>
+    <div class="row">
+      <button id="viewBtn" class="main">View report</button>
+      <button id="pdfBtn">Save as PDF</button>
+    </div>
+  </div>
+  <div id="selected"></div>
+  <details class="noprint" style="margin-top:16px">
+    <summary>Overall summary</summary>
+    <div class="stats-grid" id="statsGrid"></div>
+    <h3 style="margin:8px 0 6px">Cycle length</h3>
+    <div id="chart"></div>
+    <p id="symptoms" class="muted"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Start</th><th>Days</th><th>Cycle Gap</th><th>Notes</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <h3 style="margin:16px 0 6px">Day notes</h3>
+    <div id="notes"></div>
+  </details>
+</section>
+
+<section id="tools" hidden>
+  <p id="account" class="muted"></p>
+  <div class="row">
+    <button id="login">Sign in with Google to sync</button>
+    <button id="logout" hidden>Sign out</button>
+  </div>
+  <h3 style="margin:16px 0 8px">Your data</h3>
+  <div class="row">
+    <button id="backup">Download backup</button>
+    <button id="restoreBtn">Restore backup</button>
+    <button id="csv">Export CSV</button>
+    <button id="ics">Add reminder to calendar</button>
+    <button id="wipe">Delete all data</button>
+  </div>
+  <input type="file" id="file" accept=".json" hidden>
+</section>
+
+<p class="muted" style="text-align:center;margin-top:16px">
+  <small>For period tracking and personal record only. Not for medical advice or contraception.</small>
+</p>
+</main>
+
+<div class="bar row" id="bar" hidden>
+  <span id="count" style="margin-right:auto;font-weight:600"></span>
+  <button id="discard">Discard</button>
+  <button id="save" class="main">Save &amp; Mark ✕</button>
+</div>
+
+<dialog id="dlg"><form method="dialog">
+  <b id="dlgTitle" style="font-size:16px"></b>
+  <label for="flow">Flow</label>
+  <select id="flow">
+    <option value="">None</option>
+    <option>Spotting</option>
+    <option>Light</option>
+    <option>Medium</option>
+    <option>Heavy</option>
+  </select>
+  <label for="mood">Mood</label>
+  <select id="mood">
+    <option value="">Not set</option>
+    <option>Good</option>
+    <option>Calm</option>
+    <option>Low</option>
+    <option>Irritable</option>
+    <option>Anxious</option>
+  </select>
+  <label for="pain">Pain: <span id="painVal">0</span>/10</label>
+  <input type="range" id="pain" min="0" max="10" style="width:100%">
+  <label>Symptoms</label>
+  <div class="row" id="chips"></div>
+  <label for="note">Note (Stress / Illness / Medicine)</label>
+  <textarea id="note" rows="2"></textarea>
+  <div class="row" style="margin-top:12px;justify-content:flex-end">
+    <button value="x">Cancel</button>
+    <button value="ok" class="main">Save day</button>
+  </div>
+</form></dialog>
+
+<script src="app.js" type="module"></script>
+</body>
+</html>
