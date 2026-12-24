@@ -26,6 +26,23 @@ function commit() {
   cloud?.().catch(() => alert("Saved on this device, but cloud sync failed."));
 }
 
+// Cycle lengths from periods that started in the last 6 months.
+function recentCycles(groups) {
+  const from = add(today(), -183), s = groups.map(g => g[0]).filter(k => k >= from);
+  return s.slice(1).map((k,i) => diff(s[i], k)).filter(n => n >= 21 && n <= 45);
+}
+const NO_GUESS = "এই মাসে অনুমান করা যাচ্ছে না";
+const typical = n => n >= 24 && n <= 32;
+const status = n => !n ? "First log" : n < 20 ? "Very short" : n === 20 ? "Short" : typical(n) ? "Typical" : n <= 35 ? "Average" : n <= 37 ? "Long" : "Very long";
+// Blocked after any gap outside 24-32, until 3 typical gaps follow in a row.
+function isBlocked(cycles) {
+  let need = 0;
+  for (const n of cycles) need = typical(n) ? Math.max(need - 1, 0) : 3;
+  return need > 0;
+}
+const warning = document.createElement("p");
+warning.style.cssText = "color:#DB2777;font-weight:800;text-align:center;margin:0 0 8px";
+warning.textContent = "এই মাসে fertile period কবে হবে অনুমান করা যাচ্ছে না";
 function analyse() {
   const groups = [];
   for (const k of data.periodDays) {
@@ -41,9 +58,11 @@ function analyse() {
   const pred = new Set(), fert = new Set();
   if (next) {
     for (let i = 0; i < dur; i++) pred.add(add(next, i));
-    if (usual.length) for (let i = -5; i <= 1; i++) fert.add(add(next, i - 14));
+    if (recentCycles(groups).length >= 3) for (let i = -5; i <= 1; i++) fert.add(add(last, avg(recentCycles(groups)) + i - 14));
   }
-  return { groups, cycles, usual, len, dur, last, next, pred, fert };
+  const blocked = isBlocked(cycles);
+  if (blocked) { pred.clear(); fert.clear(); }
+  return { blocked, groups, cycles, usual, len, dur, last, next, pred, fert };
 }
 
 function render() {
@@ -56,6 +75,11 @@ function render() {
     $("sub").textContent = `Cycle day ${diff(a.last, t) + 1}. Expected ${nice(a.next)}` +
       (a.usual.length ? ` (usual range ${Math.min(...a.usual)}–${Math.max(...a.usual)} days).` : " (assuming 28 days until you log more).");
   }
+  if (a.blocked) {
+    if (!saved.has(t)) $("headline").textContent = NO_GUESS;
+    $("sub").textContent = `Cycle day ${diff(a.last, t) + 1}. পরবর্তী পিরিয়ড: ${NO_GUESS}।`;
+  }
+  warning.hidden = !a.blocked;
   const y = view.getFullYear(), m = view.getMonth();
   $("month").textContent = view.toLocaleDateString("en-US",{month:"long",year:"numeric"});
   let html = "<span></span>".repeat(view.getDay());
@@ -64,7 +88,7 @@ function render() {
     if (saved.has(k)) c.push("period"); else if (a.pred.has(k)) c.push("pred"); else if (a.fert.has(k)) c.push("fert");
     if (k === t) c.push("today");
     if (saved.has(k) !== draft.has(k)) c.push("draft");
-    html += `<button class="${c.join(" ")}" data-k="${k}" aria-label="${nice(k)} ${c.join(" ")}">${d}<i>${saved.has(k) ? "✕" : data.dayDetails[k] ? "•" : ""}</i></button>`;
+    html += `<button class="${c.join(" ")}" data-k="${k}" aria-label="${nice(k)} ${c.join(" ")}">${d}<i>${saved.has(k) ? "<b>\u2665\uFE0E</b>" : ""}${data.dayDetails[k] ? "<span>\u{1F535}</span>" : ""}</i></button>`;
   }
   $("days").innerHTML = html;
   const n = new Set([...saved,...draft].filter(k => saved.has(k) !== draft.has(k))).size;
@@ -83,9 +107,9 @@ function report(a) {
   $("symptoms").textContent = "Most common symptoms: " + (Object.entries(tally).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([s,n])=>`${s} (${n})`).join(", ") || "none yet");
   $("rows").innerHTML = a.groups.map((g,i) => {
     const n = a.cycles[i-1];
-    const s = !n ? "First log" : n < 21 ? "Short" : n >= 60 ? "Very long or missed log" : n > 35 ? "Long" : "Typical";
-    return `<tr><td>${nice(g[0])}</td><td>${diff(g[0],g.at(-1))+1}</td><td>${n || "—"}</td><td>${esc(g.map(k => line(data.dayDetails[k] || {})).filter(Boolean).join("; ")) || "—"}</td><td><span class="badge ${s === "Typical" || !n ? "ok" : "warn"}">${s}</span></td></tr>`;
-  }).reverse().join("") || `<tr><td colspan="5">Nothing saved yet.</td></tr>`;
+    const s = status(n);
+    return `<tr><td>${nice(g[0])}</td><td>${diff(g[0],g.at(-1))+1}</td><td>${n || "—"}</td><td>${esc(g.map(k => line(data.dayDetails[k] || {})).filter(Boolean).join("; ")) || "—"}</td><td><span class="badge ${["Typical","Average","First log"].includes(s) ? "ok" : "warn"}">${s}</span></td></tr>`;
+  }).reverse().concat(a.blocked ? `<tr><td colspan="5" style="color:#DB2777;font-weight:700">পরবর্তী পিরিয়ড: ${NO_GUESS}</td></tr>` : []).join("") || `<tr><td colspan="5">Nothing saved yet.</td></tr>`;
   $("notes").innerHTML = Object.keys(data.dayDetails).sort().reverse().map(k =>
     `<p><b>${nice(k)}</b>: ${esc(line(data.dayDetails[k]))}</p>`).join("") || "<p class='muted'>No notes yet.</p>";
 }
@@ -144,18 +168,99 @@ function history() {
   $("monthList").innerHTML = allMonths().map(m => `<label><input type="checkbox" value="${m}" ${chosen.has(m) ? "checked" : ""}><span><b>${monthName(m)}</b><br><small>${m === thisMonth() ? "Current" : "History"}, ${inMonth(m).length} period days</small></span></label>`).join("");
   if ($("selected").innerHTML) showSelected();
 }
+// Tracking lines for one month: each run of consecutive days is one period.
+function tracking(m) {
+  const { groups } = analyse(), out = [];
+  const gap = i => diff(groups[i-1][0], groups[i][0]);
+  groups.forEach((g,i) => {
+    if (!g.some(k => k.startsWith(m))) return;
+    out.push(`Period: ${nice(g[0])} to ${nice(g.at(-1))} (${diff(g[0], g.at(-1)) + 1} days)`);
+    if (!i) return out.push("Gap: first record");
+    const change = i > 1 ? gap(i) - gap(i-1) : null;
+    out.push(`Gap from last period start: ${gap(i)} days` +
+      (change === null ? "" : change === 0 ? " (same as before)" : ` (${Math.abs(change)} days ${change > 0 ? "longer" : "shorter"} than before)`));
+  });
+  if (!out.length) out.push("No period logged this month.");
+  Object.keys(data.dayDetails).filter(k => k.startsWith(m)).sort().forEach(k => out.push(`${nice(k)}: ${line(data.dayDetails[k])}`));
+  return out;
+}
+const picked = () => [...chosen].sort().reverse();
+const monthInfo = m => { const f = date(m + "-01"); return [f.getDay(), new Date(f.getFullYear(), f.getMonth()+1, 0).getDate()]; };
 function showSelected() {
-  const list = [...chosen].sort().reverse();
-  if (!list.length) return $("selected").innerHTML = "";
-  const total = list.reduce((s,m) => s + inMonth(m).length, 0);
-  $("selected").innerHTML = `<h2>CycleMark report</h2><p>${list.length} month(s), ${total} period day(s). Created ${nice(today())}.</p>` + list.map(m => {
-    const first = date(m + "-01"), count = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
-    let cells = ["S","M","T","W","T","F","S"].map(x => `<span><b>${x}</b></span>`).join("") + "<span></span>".repeat(first.getDay());
+  if (!chosen.size) return $("selected").innerHTML = "";
+  $("selected").innerHTML = "<h2>CycleMark report</h2>" + picked().map(m => {
+    const [start, count] = monthInfo(m);
+    let cells = ["S","M","T","W","T","F","S"].map(x => `<span><b>${x}</b></span>`).join("") + "<span></span>".repeat(start);
     for (let d = 1; d <= count; d++) cells += `<span class="${data.periodDays.includes(`${m}-${pad(d)}`) ? "p" : ""}">${d}</span>`;
-    const notes = Object.keys(data.dayDetails).filter(k => k.startsWith(m)).sort().map(k => `<li>${nice(k)}: ${esc(line(data.dayDetails[k]))}</li>`).join("");
-    const days = inMonth(m).map(k => +k.slice(8)).join(", ");
-    return `<div class="month-card"><h3>${monthName(m)}</h3><div class="mini">${cells}</div><p>Period dates: ${days || "none logged"}</p><ul>${notes}</ul></div>`;
+    return `<div class="month-card"><h3>${monthName(m)}</h3><div class="report-row"><div class="mini">${cells}</div><div>${tracking(m).map(t => `<p style="margin:0 0 6px">${esc(t)}</p>`).join("")}</div></div></div>`;
   }).join("");
+}
+// PDF: pages are drawn on a canvas (so Bengali notes work) and packed into a PDF file.
+function makePDF() {
+  const W = 1240, H = 1754, pages = [];
+  let c, x, y;
+  const text = (t, px, py, size = 24, color = "#4A1D36", bold = "") => { x.fillStyle = color; x.font = `${bold} ${size}px sans-serif`; x.fillText(t, px, py); };
+  const newPage = () => {
+    c = document.createElement("canvas"); c.width = W; c.height = H; x = c.getContext("2d");
+    x.fillStyle = "#fff"; x.fillRect(0,0,W,H); pages.push(c);
+    text("CycleMark report", 60, 80, 40, "#BE185D", "bold"); y = 150;
+  };
+  const wrap = (t, max) => {
+    x.font = "24px sans-serif";
+    const out = [""];
+    for (const w of t.split(/\s+/)) {
+      const next = (out.at(-1) + " " + w).trim();
+      if (x.measureText(next).width > max && out.at(-1)) out.push(w); else out[out.length-1] = next;
+    }
+    return out;
+  };
+  newPage();
+  for (const m of picked()) {
+    if (y + 540 > H) newPage();
+    text(monthName(m), 60, y, 32, "#BE185D", "bold");
+    const [start, count] = monthInfo(m);
+    "SMTWTFS".split("").forEach((d,i) => text(d, 80 + i*74, y+50, 22, "#94627C", "bold"));
+    for (let d = 1; d <= count; d++) {
+      const n = start + d - 1, px = 60 + (n%7)*74, py = y + 68 + Math.floor(n/7)*70;
+      const on = data.periodDays.includes(`${m}-${pad(d)}`);
+      x.fillStyle = on ? "#FBCFE8" : "#FFF5F9"; x.fillRect(px, py, 68, 64);
+      text(d, px+8, py+26, 22);
+      if (on) text("\u2665\uFE0E", px+22, py+56, 30, "#DB2777");
+      if (data.dayDetails[`${m}-${pad(d)}`]) { x.fillStyle = "#2563EB"; x.beginPath(); x.arc(px+56, py+14, 6, 0, 7); x.fill(); }
+    }
+    let ty = y + 50;
+    const top = y, page = pages.length;
+    for (const t of tracking(m)) {
+      for (const l of wrap(t, 570)) {
+        if (ty > H - 60) { newPage(); ty = y; }
+        text(l, 610, ty); ty += 34;
+      }
+      ty += 10;
+    }
+    y = pages.length === page ? Math.max(top + 540, ty + 40) : ty + 40;
+  }
+  const enc = s => new TextEncoder().encode(s), parts = [], offs = [];
+  let size = 0, id = 0;
+  const push = b => { parts.push(b); size += b.length; };
+  const obj = (dict, stream) => {
+    offs[id] = size; push(enc(`${++id} 0 obj\n${dict}\n`));
+    if (stream) { push(enc("stream\n")); push(stream); push(enc("\nendstream\n")); }
+    push(enc("endobj\n"));
+  };
+  push(enc("%PDF-1.4\n"));
+  obj("<</Type/Catalog/Pages 2 0 R>>");
+  obj(`<</Type/Pages/Count ${pages.length}/Kids[${pages.map((_,i) => `${3+i*3} 0 R`).join(" ")}]>>`);
+  pages.forEach((p,i) => {
+    const n = 3 + i*3, draw = enc("q 595 0 0 842 0 0 cm /I Do Q");
+    const jpg = Uint8Array.from(atob(p.toDataURL("image/jpeg", 0.9).split(",")[1]), ch => ch.charCodeAt(0));
+    obj(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents ${n+1} 0 R/Resources<</XObject<</I ${n+2} 0 R>>>>>>`);
+    obj(`<</Length ${draw.length}>>`, draw);
+    obj(`<</Type/XObject/Subtype/Image/Width ${W}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>`, jpg);
+  });
+  const xref = size;
+  push(enc(`xref\n0 ${id+1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10,"0") + " 00000 n \n").join("") +
+    `trailer\n<</Size ${id+1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`));
+  return new File(parts, "cyclemark-report.pdf", { type: "application/pdf" });
 }
 $("monthList").onchange = e => { e.target.checked ? chosen.add(e.target.value) : chosen.delete(e.target.value); if ($("selected").innerHTML) showSelected(); };
 document.querySelectorAll("[data-last]").forEach(b => b.onclick = () => {
@@ -163,7 +268,15 @@ document.querySelectorAll("[data-last]").forEach(b => b.onclick = () => {
 });
 const ready = () => chosen.size || (alert("Select at least one month."), false);
 $("viewBtn").onclick = () => { if (ready()) { showSelected(); $("selected").scrollIntoView(); } };
-$("pdfBtn").onclick = () => { if (ready()) { showSelected(); print(); } };
+const savePDF = f => download(f.name, f, f.type);
+$("pdfBtn").onclick = () => { if (ready()) savePDF(makePDF()); };
+$("shareBtn").onclick = async () => {
+  if (!ready()) return;
+  const file = makePDF();
+  if (!navigator.canShare?.({ files: [file] })) { savePDF(file); return alert("Sharing is not supported here, so the PDF was downloaded."); }
+  try { await navigator.share({ files: [file], title: "CycleMark report" }); }
+  catch (e) { if (e.name !== "AbortError") savePDF(file); }
+};
 
 // Jump to the new month automatically when the date changes.
 let seen = today();
@@ -193,7 +306,8 @@ $("csv").onclick = () => {
   download("cyclemark.csv", "\ufeffdate,period,details\n" + all.map(k => [k, data.periodDays.includes(k) ? "yes" : "", q(line(data.dayDetails[k] || {}))].join(",")).join("\n"), "text/csv");
 };
 $("ics").onclick = () => {
-  const { next } = analyse(); if (!next) return alert("Log a period first.");
+  const { next, blocked } = analyse(); if (!next) return alert("Log a period first.");
+  if (blocked) return alert(NO_GUESS);
   const day = add(next,-2).replaceAll("-","");
   download("reminder.ics", ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CycleMark//EN","BEGIN:VEVENT",`UID:${day}@cyclemark`,
     `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,"")}`,`DTSTART;VALUE=DATE:${day}`,"SUMMARY:Reminder","BEGIN:VALARM","TRIGGER:PT9H","ACTION:DISPLAY","DESCRIPTION:Reminder","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n"), "text/calendar");
@@ -235,6 +349,7 @@ async function sync() {
     }, () => alert("Cloud read failed. Check your database rules."));
   });
 }
+$("cal").prepend(warning);
 render();
 sync().catch(() => $("account").textContent = "Offline: sync is unavailable right now.");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
