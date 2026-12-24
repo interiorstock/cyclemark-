@@ -87,10 +87,10 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
 #welcome form{background:#fff;border-radius:24px;padding:28px 20px;width:min(360px,100%);text-align:center}
 #welcome input,#profile input{width:100%;margin:8px 0}
 #welcome button,#profile button{width:100%;margin-top:6px}
-#season{text-align:center;font-weight:700;margin-top:6px}
 #cal,.month-card{background:var(--tint,#fff)}
 .month-card{padding:12px;border-radius:18px}
 @media print{#welcome{display:none!important}}
+.grid .today{border:3px solid #7C3AED!important;box-shadow:0 0 0 3px #7C3AED33!important;color:#6D28D9;font-weight:800}
 </style>
 </head>
 <body>
@@ -103,7 +103,6 @@ section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
 </header>
 <p id="hello" style="margin:10px 4px 0;font-weight:800;color:#BE185D"></p>
 <section id="cal">
-  <div id="season"></div>
   <div class="row" style="justify-content:space-between">
     <button id="prev" aria-label="Previous month">‹</button>
     <b id="month"></b>
@@ -249,12 +248,11 @@ $("saveName").onclick=()=>{const n=$("myName").value.trim();if(!n)return alert("
 $("signOut").onclick=()=>{if(!$("logout").hidden)$("logout").click();put("cm_out","1");show();};
 
 // One colour per month, grouped by the six Indian seasons (January first).
-const S={winter:"Sheet (\u09B6\u09C0\u09A4)",spring:"Basanta (\u09AC\u09B8\u09A8\u09CD\u09A4)",summer:"Grishma (\u0997\u09CD\u09B0\u09C0\u09B7\u09CD\u09AE)",rain:"Barsha (\u09AC\u09B0\u09CD\u09B7\u09BE)",autumn:"Sharat (\u09B6\u09B0\u09CE)",dew:"Hemanta (\u09B9\u09C7\u09AE\u09A8\u09CD\u09A4)"};
 const M={January:["winter","#E8F1FF"],February:["winter","#F0EBFF"],March:["spring","#FFF7CC"],April:["spring","#E9F9DC"],May:["summer","#FFE8CC"],June:["summer","#FFF0C2"],July:["rain","#DCF5EC"],August:["rain","#DDF1FA"],September:["autumn","#E3F0FF"],October:["autumn","#FFF0E0"],November:["dew","#F7EBDD"],December:["dew","#F4E8F7"]};
 const info=t=>M[t.split(" ")[0]];
 function paint(){
   const m=info($("month").textContent);
-  if(m){$("cal").style.setProperty("--tint",m[1]);$("season").textContent=S[m[0]];}
+  if(m){$("cal").style.setProperty("--tint",m[1]);}
   document.querySelectorAll(".month-card").forEach(c=>{const x=info(c.querySelector("h3").textContent);if(x)c.style.setProperty("--tint",x[1]);});
 }
 const watch=new MutationObserver(paint);
