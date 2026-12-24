@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#2D2A32">
+<meta name="theme-color" content="#FFE4F1">
 <title>CycleMark — Period Tracker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{--bg:#FAF8F7;--card:#fff;--line:#EAE4E6;--text:#1F1B1D;--muted:#6E656A;--red:#E11D48;--rs:#FFE4E6;--am:#FEF3C7;--am-text:#B45309;--ok:#0F766E;--ok-bg:#CCFBF1;--sel:#4F46E5;--sel-bg:#EEF2FF;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#171418;--card:#211D23;--line:#3A343C;--text:#F3EEF1;--muted:#B0A5AC;--red:#FB7185;--rs:#4C1D2A;--am:#453410;--am-text:#FCD34D;--ok:#5EEAD4;--ok-bg:#134E4A;--sel:#A5B4FC;--sel-bg:#1E1B4B;color-scheme:dark}}
+:root{--bg:#FFF5F9;--card:#fff;--line:#F9D5E6;--text:#4A1D36;--muted:#94627C;--red:#DB2777;--rs:#FCE7F3;--am:#FFF1DC;--am-text:#A8550F;--ok:#0F766E;--ok-bg:#DDF7F0;--sel:#A21CAF;--sel-bg:#FAE8FF;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:760px;margin:auto;padding:14px 12px 96px}
@@ -67,12 +68,27 @@ svg text{fill:var(--text);font-size:11px}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{header,.bar,.noprint,.hero,#cal,#tools,#picker{display:none!important}#rep{display:block!important}}
 [hidden]{display:none!important}
+/* pink theme */
+body{background:linear-gradient(180deg,#FFE4F1,#FFF5F9 320px) fixed;font-family:"Nunito",system-ui,sans-serif}
+header h1{color:#BE185D}
+header button{border-radius:999px}
+button.on{background:#DB2777;border-color:#DB2777;color:#fff}
+button.main{box-shadow:0 4px 12px #DB277740}
+section,.hero{border-radius:24px;box-shadow:0 8px 24px #DB277714}
+.hero{background:linear-gradient(135deg,#FCE7F3,#fff)}
+#month,.hero b{color:#BE185D}
+.grid button{border-radius:16px;background:#FFFBFD}
+.grid .period{background:#FBCFE8;border-color:#F472B6}
+.grid .today{box-shadow:inset 0 0 0 2px #DB2777}
+.grid .period i,.grid .period .cross{font-size:0;height:auto}
+.grid .period i::after,.grid .period .cross::after{content:"\2665\FE0E";font-size:20px;line-height:1;color:#DB2777}
+.mini .p::after{content:" \2665\FE0E"}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <h1>✕ CycleMark</h1>
+  <h1><svg viewBox="0 0 24 24" aria-hidden="true" style="width:30px;height:30px;fill:#EC4899;vertical-align:-7px"><path d="M12 21C5 15.500 2 12 2 8.500C2 5.500 4.300 3.300 7.200 3.300c2 0 3.800 1.100 4.800 2.800c1-1.700 2.800-2.800 4.800-2.800C19.700 3.300 22 5.500 22 8.500c0 3.500-3 7-10 12.500z"/></svg> CycleMark</h1>
   <button data-tab="cal" class="on">Calendar</button>
   <button data-tab="rep">History</button>
   <button data-tab="tools">Settings</button>
@@ -92,7 +108,7 @@ svg text{fill:var(--text);font-size:11px}
     <button id="modeMark" class="on">Mark period days</button>
     <button id="modeDetail">Add day details</button>
   </div>
-  <small>Pink (✕): saved period. Dashed: predicted start. Amber: estimated fertile window (caution, not safe days).</small>
+  <small>Pink (♥): saved period. Dashed: predicted start. Amber: estimated fertile window (caution, not safe days).</small>
 </section>
 
 <div class="hero">
@@ -162,7 +178,7 @@ svg text{fill:var(--text);font-size:11px}
 <div class="bar row" id="bar" hidden>
   <span id="count" style="margin-right:auto;font-weight:600"></span>
   <button id="discard">Discard</button>
-  <button id="save" class="main">Save &amp; Mark ✕</button>
+  <button id="save" class="main">Save &amp; Mark ♥</button>
 </div>
 
 <dialog id="dlg"><form method="dialog">
