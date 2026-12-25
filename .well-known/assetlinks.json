@@ -1,1 +1,9 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.interiorstock.cycle",
+        "sha256_cert_fingerprints": ["49:33:DC:A3:A3:44:9D:CE:28:2A:40:29:30:87:C3:87:69:EC:B1:CC:1A:94:C4:77:68:F5:96:59:8B:84:49:B0"]
+      }
+    }]
 
