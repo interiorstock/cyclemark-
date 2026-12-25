@@ -33,7 +33,20 @@ function recentCycles(groups) {
 }
 const NO_GUESS = "এই মাসে অনুমান করা যাচ্ছে না";
 const typical = n => n >= 24 && n <= 32;
-const status = n => !n ? "First log" : n < 20 ? "Very short" : n === 20 ? "Short" : typical(n) ? "Typical" : n <= 35 ? "Average" : n <= 37 ? "Long" : "Very long";
+const DEFAULTS = { dob: "", days: 5, from: "10:00", to: "22:00", times: 1, fert: true };
+const prefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("cm_prefs_" + store)) }; } catch { return { ...DEFAULTS }; } };
+const setPrefs = p => { try { localStorage.setItem("cm_prefs_" + store, JSON.stringify({ ...prefs(), ...p })); } catch { alert("Could not save settings."); } };
+function age() {
+  const b = prefs().dob; if (!b) return null;
+  return Number(today().slice(0,4)) - Number(b.slice(0,4)) - (today().slice(5) < b.slice(5) ? 1 : 0);
+}
+// Labels only for ages 18-37; otherwise just the number of days.
+function status(n) {
+  if (!n) return "First log";
+  const y = age();
+  if (y === null || y < 18 || y > 37) return `${n} days`;
+  return n < 20 ? "Very short" : n <= 23 ? "Short" : n <= 27 ? "Typical" : n <= 32 ? "Average" : n <= 37 ? "Typical" : n <= 45 ? "Long" : "Very long";
+}
 // Blocked after any gap outside 24-32, until 3 typical gaps follow in a row.
 function isBlocked(cycles) {
   let need = 0;
@@ -80,12 +93,13 @@ function render() {
     $("sub").textContent = `Cycle day ${diff(a.last, t) + 1}. পরবর্তী পিরিয়ড: ${NO_GUESS}।`;
   }
   warning.hidden = !a.blocked;
+  fillPrefs();
   const y = view.getFullYear(), m = view.getMonth();
   $("month").textContent = view.toLocaleDateString("en-US",{month:"long",year:"numeric"});
   let html = "<span></span>".repeat(view.getDay());
   for (let d = 1; d <= new Date(y,m+1,0).getDate(); d++) {
     const k = key(new Date(y,m,d)), c = [];
-    if (saved.has(k)) c.push("period"); else if (a.pred.has(k)) c.push("pred"); else if (a.fert.has(k)) c.push("fert");
+    if (saved.has(k)) c.push("period"); else if (a.pred.has(k)) c.push("pred"); else if (a.fert.has(k) && prefs().fert) c.push("fert");
     if (k === t) c.push("today");
     if (saved.has(k) !== draft.has(k)) c.push("draft");
     html += `<button class="${c.join(" ")}" data-k="${k}" aria-label="${nice(k)} ${c.join(" ")}">${d}<i>${saved.has(k) ? "<b>\u2665\uFE0E</b>" : ""}${data.dayDetails[k] ? "<span>\u{1F535}</span>" : ""}</i></button>`;
@@ -108,7 +122,7 @@ function report(a) {
   $("rows").innerHTML = a.groups.map((g,i) => {
     const n = a.cycles[i-1];
     const s = status(n);
-    return `<tr><td>${nice(g[0])}</td><td>${diff(g[0],g.at(-1))+1}</td><td>${n || "—"}</td><td>${esc(g.map(k => line(data.dayDetails[k] || {})).filter(Boolean).join("; ")) || "—"}</td><td><span class="badge ${["Typical","Average","First log"].includes(s) ? "ok" : "warn"}">${s}</span></td></tr>`;
+    return `<tr><td>${nice(g[0])}</td><td>${diff(g[0],g.at(-1))+1}</td><td>${n || "—"}</td><td>${esc(g.map(k => line(data.dayDetails[k] || {})).filter(Boolean).join("; ")) || "—"}</td><td><span class="badge ${["Short","Very short","Long","Very long"].includes(s) ? "warn" : "ok"}">${s}</span></td></tr>`;
   }).reverse().concat(a.blocked ? `<tr><td colspan="5" style="color:#DB2777;font-weight:700">পরবর্তী পিরিয়ড: ${NO_GUESS}</td></tr>` : []).join("") || `<tr><td colspan="5">Nothing saved yet.</td></tr>`;
   $("notes").innerHTML = Object.keys(data.dayDetails).sort().reverse().map(k =>
     `<p><b>${nice(k)}</b>: ${esc(line(data.dayDetails[k]))}</p>`).join("") || "<p class='muted'>No notes yet.</p>";
@@ -305,16 +319,86 @@ $("csv").onclick = () => {
   const all = [...new Set([...data.periodDays, ...Object.keys(data.dayDetails)])].sort();
   download("cyclemark.csv", "\ufeffdate,period,details\n" + all.map(k => [k, data.periodDays.includes(k) ? "yes" : "", q(line(data.dayDetails[k] || {}))].join(",")).join("\n"), "text/csv");
 };
+// Reminder settings, one-tap fertile switch and notifications.
+const panel = document.createElement("div");
+panel.innerHTML = `<h3>Date of birth</h3><input type="date" id="dob">
+<h3>Period reminder</h3>
+<p>Days before <input type="number" id="rDays" min="1" max="14"></p>
+<p>From <input type="time" id="rFrom"> to <input type="time" id="rTo"></p>
+<p>Times a day <input type="number" id="rTimes" min="1" max="6"></p>
+<div class="row"><button id="rSave" class="main">Save settings</button><button id="rTest">Test notification</button></div>`;
+$("tools").append(panel);
+const fertBtn = document.createElement("button");
+$("cal").append(fertBtn);
+let filled;
+function fillPrefs() {
+  const p = prefs();
+  fertBtn.textContent = p.fert ? "Fertile days: ON" : "Fertile days: OFF";
+  if (filled === store) return;
+  filled = store;
+  $("dob").value = p.dob; $("rDays").value = p.days; $("rFrom").value = p.from; $("rTo").value = p.to; $("rTimes").value = p.times;
+}
+fertBtn.onclick = () => { setPrefs({ fert: !prefs().fert }); render(); };
+const mins = t => Number(t.slice(0,2)) * 60 + Number(t.slice(3));
+const clock = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+// Evenly spaced reminder times between "from" and "to".
+function slots(p) {
+  const a = mins(p.from), b = mins(p.to);
+  return Array.from({ length: p.times }, (_,i) => p.times === 1 ? a : Math.round(a + i * (b - a) / (p.times - 1)));
+}
+async function notify() {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification("CycleMark", { body: "আপনার রিমাইন্ডার আছে", icon: "icon-192.png", tag: "cm-reminder", renotify: true });
+  return true;
+}
+$("rSave").onclick = async () => {
+  const p = { dob: $("dob").value, days: Number($("rDays").value), from: $("rFrom").value, to: $("rTo").value, times: Number($("rTimes").value) };
+  if (p.dob > today()) return alert("Check the date of birth.");
+  if (!(p.days >= 1 && p.days <= 14 && p.times >= 1 && p.times <= 6 && p.from && p.to && mins(p.to) > mins(p.from))) return alert("Check the reminder values. The end time must be after the start time.");
+  setPrefs(p); render();
+  if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+  alert("Saved.");
+};
+$("rTest").onclick = async () => {
+  if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+  if (!(await notify())) alert("Notifications are blocked or not supported. Use the calendar reminder instead.");
+};
+async function remind() {
+  const { next, blocked } = analyse(), p = prefs();
+  if (!next || blocked) return;
+  const left = diff(today(), next), now = new Date().getHours() * 60 + new Date().getMinutes();
+  if (left < 0 || left > p.days) return;
+  const due = slots(p).filter(m => m <= now && now - m < 30).at(-1);
+  if (due === undefined) return;
+  const id = today() + " " + due;
+  try {
+    if (localStorage.getItem("cm_sent") === id) return;
+    if (await notify()) localStorage.setItem("cm_sent", id);
+  } catch {}
+}
+setInterval(remind, 60000);
+setTimeout(remind, 3000);
 $("ics").onclick = () => {
-  const { next, blocked } = analyse(); if (!next) return alert("Log a period first.");
+  const { next, blocked } = analyse(), p = prefs();
+  if (!next) return alert("Log a period first.");
   if (blocked) return alert(NO_GUESS);
-  const day = add(next,-2).replaceAll("-","");
-  download("reminder.ics", ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CycleMark//EN","BEGIN:VEVENT",`UID:${day}@cyclemark`,
-    `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,"")}`,`DTSTART;VALUE=DATE:${day}`,"SUMMARY:Reminder","BEGIN:VALARM","TRIGGER:PT9H","ACTION:DISPLAY","DESCRIPTION:Reminder","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n"), "text/calendar");
+  const events = [];
+  for (let i = p.days; i >= 1; i--) {
+    const day = add(next, -i);
+    if (day < today()) continue;
+    for (const m of slots(p)) {
+      const at = day.replaceAll("-","") + "T" + clock(m).replace(":","") + "00";
+      events.push("BEGIN:VEVENT", `UID:${at}@cyclemark`, `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d+/g,"")}`, `DTSTART:${at}`, "DURATION:PT5M", "SUMMARY:Reminder",
+        "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "END:VALARM", "END:VEVENT");
+    }
+  }
+  if (!events.length) return alert("No upcoming reminder days.");
+  download("reminder.ics", ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CycleMark//EN", ...events, "END:VCALENDAR"].join("\r\n"), "text/calendar");
 };
 $("wipe").onclick = () => {
   if (!confirm("Delete all period data and notes? This cannot be undone.")) return;
-  data = clean(); draft = new Set(); commit();
+  data = clean(); draft = new Set(); try { localStorage.removeItem("cm_prefs_" + store); } catch {} filled = null; commit();
 };
 
 async function sync() {
