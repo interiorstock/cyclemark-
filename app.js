@@ -346,7 +346,7 @@ async function sync() {
       else if (snap.exists() && remote.updatedAt >= data.updatedAt) { data = remote; draft = new Set(data.periodDays); cache(); render(); }
       else if (data.updatedAt > remote.updatedAt) cloud().catch(() => {});
       first = false;
-    }, () => alert("Cloud read failed. Check your database rules."));
+    }, () => console.warn("Cloud read not allowed yet"));
   });
 }
 $("cal").prepend(warning);
