@@ -45,13 +45,15 @@ function status(n) {
   if (!n) return "First log";
   const y = age();
   if (y === null || y < 18 || y > 37) return `${n} days`;
-  return n < 20 ? "Very short" : n <= 23 ? "Short" : n <= 27 ? "Typical" : n <= 32 ? "Average" : n <= 37 ? "Typical" : n <= 45 ? "Long" : "Very long";
+  return n < 20 ? "Very short" : n <= 22 ? "Short" : n <= 27 ? "Normal" : n <= 32 ? "Regular" : n <= 35 ? "Normal" : n <= 42 ? "Long" : "Very long";
 }
-// Blocked after any gap outside 24-32, until 3 typical gaps follow in a row.
-function isBlocked(cycles) {
-  let need = 0;
-  for (const n of cycles) need = typical(n) ? Math.max(need - 1, 0) : 3;
-  return need > 0;
+// Looks at the last 3 gaps: each must be 23-35 days and they may differ by 7 days at most.
+function blockReason(cycles) {
+  const last = cycles.slice(-3);
+  if (!last.length) return "";
+  if (Math.max(...last) - Math.min(...last) > 7) return `গত ৩ মাসে পিরিয়ডের ব্যবধান ৭ দিনের বেশি ওঠানামা করেছে (${last.join(", ")} দিন)`;
+  if (last.some(n => n < 23 || n > 35)) return `গত ৩ মাসের কোনো ব্যবধান ২৩–৩৫ দিনের বাইরে (${last.join(", ")} দিন)`;
+  return "";
 }
 const warning = document.createElement("p");
 warning.style.cssText = "color:#DB2777;font-weight:800;text-align:center;margin:0 0 8px";
@@ -73,9 +75,9 @@ function analyse() {
     for (let i = 0; i < dur; i++) pred.add(add(next, i));
     if (recentCycles(groups).length >= 3) for (let i = -5; i <= 1; i++) fert.add(add(last, avg(recentCycles(groups)) + i - 14));
   }
-  const blocked = isBlocked(cycles);
+  const reason = blockReason(cycles), blocked = !!reason;
   if (blocked) { pred.clear(); fert.clear(); }
-  return { blocked, groups, cycles, usual, len, dur, last, next, pred, fert };
+  return { reason, blocked, groups, cycles, usual, len, dur, last, next, pred, fert };
 }
 
 function render() {
@@ -93,6 +95,7 @@ function render() {
     $("sub").textContent = `Cycle day ${diff(a.last, t) + 1}. পরবর্তী পিরিয়ড: ${NO_GUESS}।`;
   }
   warning.hidden = !a.blocked;
+  warning.textContent = `এবার অনুমান দেওয়া সম্ভব নয়, কারণ ${a.reason}।`;
   fillPrefs();
   const y = view.getFullYear(), m = view.getMonth();
   $("month").textContent = view.toLocaleDateString("en-US",{month:"long",year:"numeric"});
