@@ -15,6 +15,31 @@ let store = "cyclemark_local", data = read(store), draft = new Set(data.periodDa
 let view = new Date(); view.setDate(1);
 let detailMode = false, active, cloud = null;
 
+// Messages and questions shown inside the app, so the browser's "site says" boxes never appear.
+let toastTimer;
+function toast(text) {
+  let t = document.getElementById("toast");
+  if (!t) {
+    t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status");
+    t.style.cssText = "position:fixed;left:16px;right:16px;bottom:90px;z-index:100;max-width:420px;margin:auto;padding:12px 16px;border-radius:16px;background:#DB2777;color:#fff;text-align:center;font-weight:700";
+    document.body.append(t);
+  }
+  t.textContent = text; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 4000);
+}
+window.alert = toast;
+function ask(question) {
+  return new Promise(done => {
+    const d = document.createElement("dialog"), p = document.createElement("p"), row = document.createElement("div");
+    p.textContent = question; row.className = "row"; row.style.justifyContent = "flex-end";
+    for (const [label, value] of [["No", false], ["Yes", true]]) {
+      const b = document.createElement("button"); b.textContent = label; if (value) b.className = "main";
+      b.onclick = () => { d.close(); d.remove(); done(value); }; row.append(b);
+    }
+    d.oncancel = () => { d.remove(); done(false); };
+    d.append(p, row); document.body.append(d); d.showModal();
+  });
+}
 function clean(x) {
   return { periodDays: Object.values(x?.periodDays || {}).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort(),
     dayDetails: x?.dayDetails || {}, updatedAt: x?.updatedAt || 0 };
@@ -313,7 +338,7 @@ $("file").onchange = async e => {
   try {
     const x = JSON.parse(await e.target.files[0].text());
     if (!x.periodDays && !x.dayDetails) throw 0;
-    if (confirm("Replace current data with this backup?")) { data = clean(x); draft = new Set(data.periodDays); commit(); }
+    if (await ask("Replace current data with this backup?")) { data = clean(x); draft = new Set(data.periodDays); commit(); }
   } catch { alert("That is not a CycleMark backup file."); }
   e.target.value = "";
 };
@@ -369,7 +394,8 @@ async function notify(left) {
 $("rSave").onclick = async () => {
   const p = { dob: $("dob").value, days: Number($("rDays").value), from: getTime("rFrom"), to: getTime("rTo"), times: Number($("rTimes").value) };
   if (p.dob > today()) return alert("Check the date of birth.");
-  if (!(p.days >= 1 && p.days <= 14 && p.times >= 1 && p.times <= 6 && p.from && p.to && mins(p.to) > mins(p.from))) return alert("Check the reminder values. The end time must be after the start time.");
+  if (!(p.days >= 1 && p.days <= 14 && p.times >= 1 && p.times <= 6)) return alert("Days: 1 to 14. Times a day: 1 to 6.");
+  if (p.times > 1 && mins(p.to) <= mins(p.from)) return alert("'To' must be later than 'From'. Check AM and PM.");
   setPrefs(p); render();
   if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
   $("rSave").textContent = "Saved \u2713";
@@ -412,8 +438,8 @@ $("ics").onclick = () => {
   if (!events.length) return alert("No upcoming reminder days.");
   download("reminder.ics", ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CycleMark//EN", ...events, "END:VCALENDAR"].join("\r\n"), "text/calendar");
 };
-$("wipe").onclick = () => {
-  if (!confirm("Delete all period data and notes? This cannot be undone.")) return;
+$("wipe").onclick = async () => {
+  if (!(await ask("Delete all period data and notes? This cannot be undone."))) return;
   data = clean(); draft = new Set(); try { localStorage.removeItem("cm_prefs_" + store); } catch {} filled = null; commit();
 };
 
@@ -442,7 +468,7 @@ async function sync() {
     stop = D.onValue(r, snap => {
       const remote = clean(snap.val());
       cloud = () => D.set(r, data);
-      if (first && !snap.exists() && !data.updatedAt && local.updatedAt && confirm("Copy the data on this device to your account?")) { data = local; draft = new Set(data.periodDays); commit(); }
+      if (first && !snap.exists() && !data.updatedAt && local.updatedAt) ask("Copy the data on this device to your account?").then(yes => { if (yes) { data = local; draft = new Set(data.periodDays); commit(); } });
       else if (snap.exists() && remote.updatedAt >= data.updatedAt) { data = remote; draft = new Set(data.periodDays); cache(); render(); }
       else if (data.updatedAt > remote.updatedAt) cloud().catch(() => {});
       first = false;
