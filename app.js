@@ -145,7 +145,7 @@ function report(a) {
   $("chart").innerHTML = c.length ? `<svg viewBox="0 0 320 130" role="img" aria-label="Recent cycle lengths">${c.map((n,i) =>
     `<rect x="${i*w+6}" y="${115-n/max*100}" width="${w-12}" height="${n/max*100}" rx="4"/><text x="${i*w+w/2}" y="128" text-anchor="middle">${n}d</text>`).join("")}</svg>` : "Log two periods to see this.";
   const tally = {};
-  Object.values(data.dayDetails).forEach(d => (d.tags || []).forEach(s => tally[s] = (tally[s]||0) + 1));
+  Object.values(data.dayDetails).forEach(d => (d.tags || []).filter(s => !s.includes(": ")).forEach(s => tally[s] = (tally[s]||0) + 1));
   $("symptoms").textContent = "Most common symptoms: " + (Object.entries(tally).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([s,n])=>`${s} (${n})`).join(", ") || "none yet");
   $("rows").innerHTML = a.groups.map((g,i) => {
     const n = a.cycles[i-1];
@@ -157,10 +157,16 @@ function report(a) {
 }
 const line = d => [d.flow, d.mood, d.pain > 0 && `pain ${d.pain}/10`, ...(d.tags||[]), d.symptoms, d.note].filter(Boolean).join(", ");
 
+// Flow in four 6-hour parts of the day, saved with the day's tags so cloud rules stay the same.
+const TIMES = ["Morning (6AM–12PM)","Afternoon (12–6PM)","Evening (6PM–12AM)","Night (12–6AM)"];
+const timeBox = document.createElement("div");
+timeBox.innerHTML = "<b>Flow by time</b>" + TIMES.map((t,i) => `<label for="slot${i}">${t}</label><select id="slot${i}"><option value="">Not set</option><option>Spotting</option><option>Light</option><option>Medium</option><option>Heavy</option></select>`).join("");
+$("flow").after(timeBox);
 function openDay(k) {
   active = k; const d = data.dayDetails[k] || {};
   $("dlgTitle").textContent = nice(k);
-  $("flow").value = d.flow || ""; $("mood").value = d.mood || "";
+  $("flow").value = d.flow || "";
+  TIMES.forEach((t,i) => $("slot"+i).value = d.tags?.find(x => x.startsWith(t + ": "))?.slice(t.length + 2) || ""); $("mood").value = d.mood || "";
   $("pain").value = d.pain || 0; $("painVal").textContent = d.pain || 0;
   $("note").value = [d.symptoms, d.note].filter(Boolean).join(". ");
   $("chips").innerHTML = SYMPTOMS.map(s => `<button type="button" class="${d.tags?.includes(s) ? "on" : ""}">${s}</button>`).join("");
@@ -172,6 +178,7 @@ $("dlg").onclose = () => {
   if ($("dlg").returnValue !== "ok") return;
   const d = { flow: $("flow").value, mood: $("mood").value, pain: +$("pain").value, note: $("note").value.trim(),
     tags: [...$("chips").querySelectorAll(".on")].map(b => b.textContent) };
+  TIMES.forEach((t,i) => { if ($("slot"+i).value) d.tags.push(`${t}: ${$("slot"+i).value}`); });
   if (line(d)) data.dayDetails[active] = d; else delete data.dayDetails[active];
   commit();
 };
